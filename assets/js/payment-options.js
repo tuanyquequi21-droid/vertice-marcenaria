@@ -48,8 +48,10 @@ function attach(o,id){
  else if(o?.forma_pagamento==='Parcelado')add({tipo:'parcelado',parcelas:o.numero_parcelas||12});
  else {add({tipo:'avista'});add({tipo:'parcelado',parcelas:12})}
  ['qmont','qfrete','qop','qmargem','qdepreciacaoPct','qparc'].forEach(id=>document.getElementById(id)?.addEventListener('input',()=>setTimeout(refresh,0)));
+ document.querySelector('#previewCommercialQuote')?.addEventListener('click',()=>setTimeout(refresh,0));
 }
 window.openQuote=async function(leadId=null,id=null){
+ window.quotePaymentOptionsLoadedV1=[];
  const result=await originalOpen(leadId,id);
  const o=(window.C?.orcamentos||[]).find(x=>Number(x.id)===Number(id))||{};
  attach(o,id);
