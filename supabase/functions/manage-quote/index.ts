@@ -59,14 +59,14 @@ Deno.serve(async(req)=>{
    let detail:any={projects:[],materials:[],labor:[]};
    const qid=num(body.quote_id,0);
    if(qid){
-    const {data:q}=await admin.from("orcamentos").select("id").eq("id",qid).eq("empresa_id",profile.empresa_id).maybeSingle();
+    const {data:q}=await admin.from("orcamentos").select("id,detalhes_calculo").eq("id",qid).eq("empresa_id",profile.empresa_id).maybeSingle();
     if(!q)return json({error:"Orçamento não encontrado."},404);
     const [pr,ir,lr]=await Promise.all([
      admin.from("orcamento_projetos").select("nome,descricao_cliente,ordem").eq("orcamento_id",qid).order("ordem"),
      admin.from("orcamento_itens").select("material_id,quantidade,unidade").eq("orcamento_id",qid),
      admin.from("orcamento_mao_obra").select("funcionario_id,funcao_id,unidade,quantidade_pessoas,quantidade_tempo").eq("orcamento_id",qid)
     ]);
-    detail={projects:pr.data||[],materials:ir.data||[],labor:lr.data||[]};
+    detail={projects:pr.data||[],materials:ir.data||[],labor:lr.data||[],opcoes_pagamento:Array.isArray(q.detalhes_calculo?.opcoes_pagamento)?q.detalhes_calculo.opcoes_pagamento:[]};
    }
    return json({materials:mr.data||[],functions:fr.data||[],employees:er.data||[],detail});
   }
@@ -117,7 +117,7 @@ Deno.serve(async(req)=>{
   const taxa=pay==="Débito"?2.35:pay==="Crédito à vista"?4.15:pay==="Parcelado"?rates[Math.max(2,Math.min(21,parc))]:0;
   const final=taxa>0?avista/(1-taxa/100):avista, valorTaxa=final-avista, lucro=avista-custo;
   if(action==="preview")return json({preco_final:final,numero_parcelas:parc,valor_parcela:final/parc,forma_pagamento:pay});
-  const p:any={empresa_id:profile.empresa_id,lead_id:num(body.lead_id)||old?.lead_id||null,cliente_nome:clean(body.cliente_nome),cliente_cpf:clean(body.cliente_cpf),cliente_telefone:clean(body.cliente_telefone),cliente_email:clean(body.cliente_email),cliente_cep:clean(body.cliente_cep),cliente_endereco:clean(body.cliente_endereco),cliente_numero:clean(body.cliente_numero),cliente_cidade:clean(body.cliente_cidade),cliente_uf:clean(body.cliente_uf).toUpperCase(),projeto:projects.map((x:any)=>clean(x.nome)).join(" + "),observacoes_internas:clean(body.observacoes_internas),observacoes_cliente:clean(body.observacoes_cliente),valor_montagem:mont,prazo_entrega_dias:num(body.prazo_entrega_dias)||null,validade_dias:num(body.validade_dias,15),custo_producao:custo,valor_sem_margem:custo,valor_antes_parcelamento:avista,valor_lucro:lucro,preco_final:final,valor_final_parcelado:final,reinvestimento_materials:materiais,margem_lucro:margem,forma_pagamento:pay,numero_parcelas:parc,taxa_parcelamento:taxa,condicoes_pagamento:pay==="Parcelado"?`${parc}x de ${(final/parc).toFixed(2)}`:pay,detalhes_calculo:{materiais,maoObra:mao,freteCliente:frete,operacionais:op,depreciacao,depreciacaoPercentual,valorTaxa,lucro}};
+  const p:any={empresa_id:profile.empresa_id,lead_id:num(body.lead_id)||old?.lead_id||null,cliente_nome:clean(body.cliente_nome),cliente_cpf:clean(body.cliente_cpf),cliente_telefone:clean(body.cliente_telefone),cliente_email:clean(body.cliente_email),cliente_cep:clean(body.cliente_cep),cliente_endereco:clean(body.cliente_endereco),cliente_numero:clean(body.cliente_numero),cliente_cidade:clean(body.cliente_cidade),cliente_uf:clean(body.cliente_uf).toUpperCase(),projeto:projects.map((x:any)=>clean(x.nome)).join(" + "),observacoes_internas:clean(body.observacoes_internas),observacoes_cliente:clean(body.observacoes_cliente),valor_montagem:mont,prazo_entrega_dias:num(body.prazo_entrega_dias)||null,validade_dias:num(body.validade_dias,15),custo_producao:custo,valor_sem_margem:custo,valor_antes_parcelamento:avista,valor_lucro:lucro,preco_final:final,valor_final_parcelado:final,reinvestimento_materials:materiais,margem_lucro:margem,forma_pagamento:pay,numero_parcelas:parc,taxa_parcelamento:taxa,condicoes_pagamento:pay==="Parcelado"?`${parc}x de ${(final/parc).toFixed(2)}`:pay,detalhes_calculo:{materiais,maoObra:mao,freteCliente:frete,operacionais:op,depreciacao,depreciacaoPercentual,valorTaxa,lucro,opcoes_pagamento:Array.isArray(body.opcoes_pagamento)?body.opcoes_pagamento.filter((x:any)=>x&&["avista","parcelado"].includes(x.tipo)).map((x:any)=>({tipo:x.tipo,parcelas:x.tipo==="parcelado"?Math.max(2,Math.min(21,Math.round(num(x.parcelas,12)))):1})):Array.isArray(old?.detalhes_calculo?.opcoes_pagamento)?old.detalhes_calculo.opcoes_pagamento:[]}};
   const qr=editing?await admin.from("orcamentos").update(p).eq("id",qid).eq("empresa_id",profile.empresa_id).select("id,preco_final,status").single():await admin.from("orcamentos").insert({...p,status:"Rascunho"}).select("id,preco_final,status").single();
   if(qr.error)return json({error:qr.error.message},400);const oid=qr.data.id;
   await Promise.all([admin.from("orcamento_itens").delete().eq("orcamento_id",oid),admin.from("orcamento_mao_obra").delete().eq("orcamento_id",oid),admin.from("orcamento_projetos").delete().eq("orcamento_id",oid)]);
