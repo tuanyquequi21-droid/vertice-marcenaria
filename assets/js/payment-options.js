@@ -59,7 +59,7 @@ async function persistOptions(id){
 }
 window.openQuote=async function(leadId=null,id=null){
  const result=await originalOpen(leadId,id);
- const o=(window.C?.orcamentos||[]).find(x=>Number(x.id)===Number(id))||{};
+ const o=(C?.orcamentos||[]).find(x=>Number(x.id)===Number(id))||{};
  attach(o,id);
  const btn=document.querySelector('#saveModal');
  if(btn&&!btn.dataset.paymentWrapped){
@@ -70,7 +70,7 @@ window.openQuote=async function(leadId=null,id=null){
    if(!options.length)return;
    let target=id;
    if(!target){
-    const rows=window.C?.orcamentos||[];
+    const rows=C?.orcamentos||[];
     const name=document.querySelector('#qn')?.value?.trim();
     const project=[...document.querySelectorAll('.q-project-name')].map(x=>x.value.trim()).filter(Boolean).join(' + ');
     const match=rows.filter(x=>x.cliente_nome===name&&x.projeto===project).sort((a,b)=>Number(b.id)-Number(a.id))[0];
