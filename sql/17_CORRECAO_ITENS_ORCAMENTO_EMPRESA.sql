@@ -40,11 +40,4 @@ create trigger preencher_empresa_orcamento_mao_obra
 before insert on public.orcamento_mao_obra
 for each row execute function public.preencher_empresa_itens_orcamento_relacionados();
 
-insert into public.sistema_migrations(versao, descricao)
-values (
-  '17-vinculo-empresa-itens-orcamento',
-  'Adiciona vínculo de empresa automático em projetos e mão de obra de orçamentos'
-)
-on conflict (versao) do nothing;
-
 commit;
