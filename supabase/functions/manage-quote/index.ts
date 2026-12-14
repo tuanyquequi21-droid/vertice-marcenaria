@@ -59,14 +59,14 @@ Deno.serve(async(req)=>{
    let detail:any={projects:[],materials:[],labor:[]};
    const qid=num(body.quote_id,0);
    if(qid){
-    const {data:q}=await admin.from("orcamentos").select("id,detalhes_calculo").eq("id",qid).eq("empresa_id",profile.empresa_id).maybeSingle();
+    const {data:q}=await admin.from("orcamentos").select(can("orcamentos.ver_custos")?"id,detalhes_calculo,valor_montagem,margem_lucro":"id,detalhes_calculo").eq("id",qid).eq("empresa_id",profile.empresa_id).maybeSingle();
     if(!q)return json({error:"Orçamento não encontrado."},404);
     const [pr,ir,lr]=await Promise.all([
      admin.from("orcamento_projetos").select("nome,descricao_cliente,ordem").eq("orcamento_id",qid).order("ordem"),
      admin.from("orcamento_itens").select(can("orcamentos.ver_custos")?"material_id,quantidade,unidade,valor_unitario":"material_id,quantidade,unidade").eq("orcamento_id",qid),
      admin.from("orcamento_mao_obra").select(can("orcamentos.ver_custos")?"funcionario_id,funcionario_nome,funcao_id,unidade,quantidade_pessoas,quantidade_tempo,valor_unitario":"funcionario_id,funcionario_nome,funcao_id,unidade,quantidade_pessoas,quantidade_tempo").eq("orcamento_id",qid)
     ]);
-    detail={projects:pr.data||[],materials:ir.data||[],labor:lr.data||[],opcoes_pagamento:Array.isArray(q.detalhes_calculo?.opcoes_pagamento)?q.detalhes_calculo.opcoes_pagamento:[]};
+    detail={projects:pr.data||[],materials:ir.data||[],labor:lr.data||[],opcoes_pagamento:Array.isArray(q.detalhes_calculo?.opcoes_pagamento)?q.detalhes_calculo.opcoes_pagamento:[],...(can("orcamentos.ver_custos")?{costs:{montagem:num(q.valor_montagem),margem:num(q.margem_lucro,30),frete:num(q.detalhes_calculo?.freteCliente),outros:num(q.detalhes_calculo?.operacionais),depreciacaoPercentual:num(q.detalhes_calculo?.depreciacaoPercentual,2)}}:{})};
    }
    return json({materials:mr.data||[],functions:fr.data||[],employees:er.data||[],detail});
   }
