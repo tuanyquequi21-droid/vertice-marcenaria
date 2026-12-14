@@ -63,8 +63,8 @@ Deno.serve(async(req)=>{
     if(!q)return json({error:"Orçamento não encontrado."},404);
     const [pr,ir,lr]=await Promise.all([
      admin.from("orcamento_projetos").select("nome,descricao_cliente,ordem").eq("orcamento_id",qid).order("ordem"),
-     admin.from("orcamento_itens").select("material_id,quantidade,unidade,valor_unitario").eq("orcamento_id",qid),
-     admin.from("orcamento_mao_obra").select("funcionario_id,funcionario_nome,funcao_id,unidade,quantidade_pessoas,quantidade_tempo,valor_unitario").eq("orcamento_id",qid)
+     admin.from("orcamento_itens").select(can("orcamentos.ver_custos")?"material_id,quantidade,unidade,valor_unitario":"material_id,quantidade,unidade").eq("orcamento_id",qid),
+     admin.from("orcamento_mao_obra").select(can("orcamentos.ver_custos")?"funcionario_id,funcionario_nome,funcao_id,unidade,quantidade_pessoas,quantidade_tempo,valor_unitario":"funcionario_id,funcionario_nome,funcao_id,unidade,quantidade_pessoas,quantidade_tempo").eq("orcamento_id",qid)
     ]);
     detail={projects:pr.data||[],materials:ir.data||[],labor:lr.data||[],opcoes_pagamento:Array.isArray(q.detalhes_calculo?.opcoes_pagamento)?q.detalhes_calculo.opcoes_pagamento:[]};
    }
