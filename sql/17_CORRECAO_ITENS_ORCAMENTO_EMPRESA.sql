@@ -26,7 +26,6 @@ update public.orcamento_mao_obra m
 create or replace function public.preencher_empresa_itens_orcamento_relacionados()
 returns trigger
 language plpgsql
-security definer
 set search_path = public
 as $$
 declare
