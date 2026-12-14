@@ -167,13 +167,22 @@ function calcQuote(){
 async function deleteQuote(id){if(!confirm(`Excluir o orçamento #${id}?`))return;let r=await sb.from("orcamentos").delete().eq("id",id);if(r.error)return alert(r.error.message);await load();orcamentos()}
 async function printQuote(id){
  let o=C.orcamentos.find(x=>x.id===id);if(!o)return;
- let {data:projects,error}=await sb.from("orcamento_projetos").select("*").eq("orcamento_id",id).order("ordem");
- if(error){alert("Não foi possível carregar os projetos para impressão: "+error.message);return}
- projects=projects||[];
+ /* Recupera dados comerciais e condições diretamente pela função segura, pois a listagem pública não expõe detalhes_calculo. */
+ let commercialDetail=null;
+ if(typeof invokeQuoteSecureV81==="function"){
+  try{commercialDetail=await invokeQuoteSecureV81({action:"catalog",quote_id:id})}
+  catch(e){console.warn("Não foi possível carregar detalhes seguros do orçamento para impressão:",e)}
+ }
+ let projects=Array.isArray(commercialDetail?.detail?.projects)?commercialDetail.detail.projects:null;
+ if(!projects){
+  let {data,error}=await sb.from("orcamento_projetos").select("*").eq("orcamento_id",id).order("ordem");
+  if(error){alert("Não foi possível carregar os projetos para impressão: "+error.message);return}
+  projects=data||[];
+ }
  let frete=Number(o.detalhes_calculo?.freteCliente||0),mont=Number(o.valor_montagem||0);
  let base=Number(o.valor_antes_parcelamento||o.preco_final||0),projeto=Math.max(0,base-frete-mont);
  let projectHtml=projects.length?projects.map((p,i)=>`<div class=project><h3>${i+1}. ${esc(p.nome)}</h3>${p.descricao_cliente?`<p>${esc(p.descricao_cliente).replace(/\n/g,"<br>")}</p>`:""}</div>`).join(""):`<div class=project><h3>${esc(o.projeto||"Móvel planejado")}</h3></div>`;
- let savedPay=Array.isArray(o.detalhes_calculo?.opcoes_pagamento)?o.detalhes_calculo.opcoes_pagamento:[],rates=[0,4.15,6.49,7.19,7.99,8.69,9.49,9.99,10.99,11.99,12.49,13.35,13.39,16.39,17.05,17.73,18.44,19.17,19.94,20.74,21.57,22.43],paymentRows=savedPay.length?savedPay:[{tipo:o.forma_pagamento==="Parcelado"?"parcelado":"avista",parcelas:o.numero_parcelas||1}],pay=paymentRows.map(x=>{if(x.tipo==="parcelado"){let n=Math.max(2,Math.min(21,Number(x.parcelas)||2)),rate=rates[n]||0,total=base/(1-rate/100);return `<div class="pay-option"><small>NO CARTÃO DE CRÉDITO</small><div class="installment">${n}x de ${money(total/n)}</div><div class="sub">Total final no cartão: ${money(total)}</div></div>`}return `<div class="pay-option"><small>À VISTA · PIX / TRANSFERÊNCIA</small><div class="cash">${money(base)}</div></div>`}).join("");
+ let savedPay=Array.isArray(commercialDetail?.detail?.opcoes_pagamento)?commercialDetail.detail.opcoes_pagamento:(Array.isArray(o.detalhes_calculo?.opcoes_pagamento)?o.detalhes_calculo.opcoes_pagamento:[]),rates=[0,4.15,6.49,7.19,7.99,8.69,9.49,9.99,10.99,11.99,12.49,13.35,13.39,16.39,17.05,17.73,18.44,19.17,19.94,20.74,21.57,22.43],paymentRows=savedPay.length?savedPay:[{tipo:o.forma_pagamento==="Parcelado"?"parcelado":"avista",parcelas:o.numero_parcelas||1}],pay=paymentRows.map(x=>{if(x.tipo==="parcelado"){let n=Math.max(2,Math.min(21,Number(x.parcelas)||2)),rate=rates[n]||0,total=base/(1-rate/100);return `<div class="pay-option"><small>NO CARTÃO DE CRÉDITO</small><div class="installment">${n}x de ${money(total/n)}</div><div class="sub">Total final no cartão: ${money(total)}</div></div>`}return `<div class="pay-option"><small>À VISTA · PIX / TRANSFERÊNCIA</small><div class="cash">${money(base)}</div></div>`}).join("");
  let w=open("","_blank");w.document.write(`<!doctype html><html><head><meta charset=utf-8><title>Orçamento #${o.id}</title><style>
  body{font-family:Arial;color:#222;max-width:850px;margin:35px auto;font-size:13px}.head{display:flex;justify-content:space-between;border-bottom:3px solid #b48a35;padding-bottom:18px}.logo{font-family:Georgia;font-size:28px;letter-spacing:3px}.gold{color:#9b752b}.box{border:1px solid #ddd;padding:14px;margin:16px 0}.project{padding:10px 0;border-bottom:1px solid #eee}.project h3{margin:0 0 6px;color:#7d6028}.project p{line-height:1.55;margin:0}table{width:100%;border-collapse:collapse}td{padding:9px;border-bottom:1px solid #eee}.right{text-align:right}.total{font-size:21px;font-weight:bold}.terms{font-size:12px;line-height:1.7}.obs{white-space:pre-line}.payments{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.pay-option{border:1px solid #d8c79f;border-radius:10px;padding:12px}.pay-option small,.sub{color:#777}.installment{font-size:22px;font-weight:750;margin:6px 0}.cash{font-size:20px;font-weight:750;margin:6px 0}.sub{font-size:12px}@media(max-width:600px){.payments{grid-template-columns:1fr}}@media print{button{display:none}}</style></head><body>
  <div class=head><div><div class=logo>VÉRTICE</div><div class=gold>MARCENARIA</div></div><div><b>ORÇAMENTO #${o.id}</b><br>${new Date(o.data_criacao||Date.now()).toLocaleDateString("pt-BR")}</div></div>
