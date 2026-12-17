@@ -50,6 +50,7 @@ with base as (
   count(*) over (
     partition by empresa_id,
       case when length(cpf_digits)=11 then 'cpf:'||cpf_digits
+           when email_norm<>'' then 'email:'||email_norm
            when length(tel_digits)>=10 then 'tel:'||tel_digits||'|nome:'||nome_norm end
   ) qtd
   from base
