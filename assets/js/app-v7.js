@@ -299,8 +299,10 @@ openQuoteForClient=async function(id){let c=C.clientes.find(x=>x.id===id);await 
   // Não exibe cadastros que foram consolidados; os dados e IDs antigos continuam preservados.
   clientes=function(){
     const active=C.clientes.filter(c=>!c.mesclado_com_id);
+    const unlinked=C.orcamentos.filter(o=>!o.cliente_id);
     $('#content').innerHTML=`<div class=searchbar><input placeholder="Pesquisar por código, nome, CPF, telefone ou e-mail" oninput="filterRows(this.value)"></div>`+
-      panel('Clientes',table(['Código','Nome','CPF','Telefone','E-mail','Ações'],active.map(c=>`<tr><td><span class=client-code>${esc(c.codigo||'Pendente')}</span></td><td><b>${esc(c.nome)}</b></td><td>${esc(cpf(c.cpf))}</td><td>${esc(phone(c.telefone))}</td><td>${esc(c.email||'')}</td><td><div class=toolbar><button class="btn small gold" onclick="client360(${c.id})">360º</button><button class="btn small" onclick="openClient(${c.id})">Editar</button><button class="btn small" onclick="chooseMessage('cliente',${c.id})">Mensagem</button><button class="btn small" onclick="openDocument(${c.id})">Documento</button></div></td></tr>`).join('')),'<button class="btn gold" onclick="openClient()">+ Cliente</button>');
+      panel('Clientes',table(['Código','Nome','CPF','Telefone','E-mail','Ações'],active.map(c=>`<tr><td><span class=client-code>${esc(c.codigo||'Pendente')}</span></td><td><b>${esc(c.nome)}</b></td><td>${esc(cpf(c.cpf))}</td><td>${esc(phone(c.telefone))}</td><td>${esc(c.email||'')}</td><td><div class=toolbar><button class="btn small gold" onclick="client360(${c.id})">360º</button><button class="btn small" onclick="openClient(${c.id})">Editar</button><button class="btn small" onclick="chooseMessage('cliente',${c.id})">Mensagem</button><button class="btn small" onclick="openDocument(${c.id})">Documento</button></div></td></tr>`).join('')),'<button class="btn gold" onclick="openClient()">+ Cliente</button>')+
+      panel('Orçamentos ainda sem cliente vinculado',unlinked.length?table(['Nº','Nome informado','Projeto','Total','Ação'],unlinked.map(o=>`<tr><td>#${o.id}</td><td>${esc(o.cliente_nome||o.cliente_nome_avulso||'—')}<br><small>${esc(phone(o.cliente_telefone||''))}</small></td><td>${esc(o.projeto||'')}</td><td>${money(o.preco_final)}</td><td><button class="btn small gold" onclick="linkQuoteToClient(${o.id})">Vincular cliente</button></td></tr>`).join('')):'<p class=muted>Todos os orçamentos estão vinculados a um cliente.</p>');
   };
 
   // O cliente_id é a única referência principal. Não agrupa pessoas apenas por texto parecido.
@@ -313,6 +315,30 @@ openQuoteForClient=async function(id){let c=C.clientes.find(x=>x.id===id);await 
     const timeline=[...C.interacoes.filter(i=>Number(i.cliente_id)===Number(id)),...docs.map(d=>({criado_em:d.criado_em,titulo:'Documento: '+d.nome,descricao:d.tipo}))].sort((a,b)=>new Date(b.criado_em)-new Date(a.criado_em));
     $('#pageTitle').textContent='Cliente 360º';
     $('#content').innerHTML=`<div class=client-head><div><span class=client-code>${esc(c.codigo||'Código pendente')}</span><h2>${esc(c.nome)}</h2><span>${esc(phone(c.telefone))} • ${esc(c.email||'sem e-mail')} • ${esc(cpf(c.cpf)||'CPF não informado')}</span></div><div class=toolbar><button class="btn gold" onclick="openQuoteForClient(${id})">+ Novo orçamento</button><button class=btn onclick="chooseMessage('cliente',${id})">Mensagem</button><button class=btn onclick="openDocument(${id})">+ Documento</button><button class=btn onclick="openClient(${id})">Editar cadastro</button></div></div><div class=cards><div class="card metric"><span>Orçamentos deste cliente</span><b>${qs.length}</b></div><div class="card metric"><span>Total dos orçamentos</span><b>${money(qs.reduce((s,x)=>s+Number(x.preco_final||0),0))}</b></div><div class="card metric"><span>Documentos</span><b>${docs.length}</b></div><div class="card metric"><span>Pós-venda</span><b>${pv.length}</b></div></div>${panel('Todos os orçamentos deste cliente',quoteTable(qs.slice().sort((a,b)=>b.id-a.id)))}${panel('Documentos',docs.length?table(['Tipo','Arquivo','Data','Ações'],docs.map(d=>`<tr><td>${esc(d.tipo)}</td><td>${esc(d.nome)}</td><td>${dt(d.criado_em)}</td><td><button class="btn small" onclick="downloadDocument(${d.id})">Abrir</button></td></tr>`).join('')):'<p class=muted>Nenhum documento anexado.</p>','<button class="btn gold" onclick="openDocument('+id+')">+ Anexar</button>')}${panel('Linha do tempo',timeline.length?timeline.slice(0,30).map(x=>`<div class=timeline-item><b>${esc(x.titulo||x.tipo||'Interação')}</b><small>${dt(x.criado_em)}</small><p>${esc(x.descricao||'')}</p></div>`).join(''):'<p class=muted>Sem interações registradas.</p>')}`;
+  };
+
+
+  // Permite resolver com segurança registros antigos cuja identidade não pôde ser determinada automaticamente.
+  linkQuoteToClient=async function(quoteId){
+    const o=C.orcamentos.find(x=>Number(x.id)===Number(quoteId));if(!o)return;
+    const options=C.clientes.filter(c=>!c.mesclado_com_id).map(c=>`<option value="${c.id}">${esc(c.codigo||'')} · ${esc(c.nome)} · ${esc(phone(c.telefone||''))}</option>`).join('');
+    modal('Vincular orçamento #'+quoteId,`<p class=muted>Escolha o cadastro correto. O orçamento será associado ao cliente sem alterar valores, itens ou condições comerciais.</p><label>Cliente<select id="linkQuoteClient"><option value="">Selecione um cliente...</option>${options}</select></label>`,async()=>{
+      const clientId=Number($('#linkQuoteClient').value);if(!clientId)return alert('Selecione um cliente.');
+      const c=C.clientes.find(x=>Number(x.id)===clientId);if(!c)return;
+      const r=await sb.from('orcamentos').update({cliente_id:clientId,cliente_nome:c.nome,cliente_cpf:c.cpf||o.cliente_cpf,cliente_telefone:c.telefone||o.cliente_telefone,cliente_email:c.email||o.cliente_email}).eq('id',quoteId).select('id').single();
+      if(r.error)return alert('Não foi possível vincular: '+r.error.message);
+      closeModal();await load();clientes();
+    });
+  };
+
+  convertLead=async function(id){
+    const l=C.leads.find(x=>Number(x.id)===Number(id));if(!l)return;
+    let existing;try{existing=await findExistingClient({nome:l.nome,cpf:l.cpf||'',telefone:l.telefone||''})}catch(err){return alert('Não foi possível verificar o cadastro: '+err.message)}
+    let clientId=existing?.id;
+    if(!clientId){const r=await sb.from('clientes').insert({nome:l.nome,telefone:l.telefone,email:l.email}).select('id').single();if(r.error)return alert(r.error.message);clientId=r.data.id}
+    const r=await sb.from('crm_leads').update({cliente_id:clientId,status:'Convertido'}).eq('id',id);
+    if(r.error)return alert('Cliente localizado, mas o lead não foi vinculado: '+r.error.message);
+    await load();client360(clientId);
   };
 
   // A ação principal fica visível tanto na listagem quanto dentro do 360º.
