@@ -345,15 +345,16 @@ openQuoteForClient=async function(id){let c=C.clientes.find(x=>x.id===id);await 
   quoteTable=function(arr){
     return table(['Nº','Cliente','Projeto','Custo interno','Lucro','Total cliente','Status','Ações'],(arr||[]).map(o=>{
       const approved=String(o.status||'').toLowerCase()==='aprovado';
-      return `<tr><td>#${o.id}</td><td>${esc(o.cliente_nome||'')}</td><td>${esc(o.projeto)}</td><td>${money(o.custo_producao)}</td><td>${money(o.valor_lucro)}</td><td><b>${money(o.preco_final)}</b></td><td><span class=badge>${esc(o.status)}</span></td><td><div class=toolbar><button class="btn small" onclick="openQuote(null,${o.id})">Editar</button>${approved?'<span class=badge>✓ Aprovado</span>':`<button class="btn small approve-cta" onclick="approveQuote(${o.id})">✓ Aprovar e liberar produção</button>`}<button class="btn small" onclick="quoteVersions(${o.id})">Versões</button><button class="btn small" onclick="printQuote(${o.id})">Imprimir</button><button class="btn small" onclick="toProduction(${o.id})">Produção</button></div></td></tr>`;
+      return `<tr><td>#${o.id}</td><td>${esc(o.cliente_nome||'')}</td><td>${esc(o.projeto)}</td><td>${money(o.custo_producao)}</td><td>${money(o.valor_lucro)}</td><td><b>${money(o.preco_final)}</b></td><td><span class=badge>${esc(o.status)}</span></td><td><div class=toolbar><button class="btn small" onclick="openQuote(null,${o.id})">Editar</button>${approved?'<span class=badge>✓ Aprovado</span>':`<button class="btn small approve-cta" onclick="approveQuote(${o.id})">✓ Aprovar e liberar produção</button>`}<button class="btn small" onclick="quoteVersions(${o.id})">Versões</button><button class="btn small" onclick="quoteOptions(${o.id})">Opções</button><button class="btn small" onclick="printQuote(${o.id})">Imprimir</button><button class="btn small" onclick="verticeDocumento(${o.id},'contrato')">Contrato</button><button class="btn small" onclick="verticeDocumento(${o.id},'entrega')">Termo</button><button class="btn small" onclick="toProduction(${o.id})">Produção</button></div></td></tr>`;
     }).join(''));
   };
 
   orcamentos=function(){
     $('#content').innerHTML=`<div class=searchbar><input placeholder="Pesquisar orçamento por nº, cliente, projeto ou status" oninput="filterRows(this.value)"></div>`+
-      panel('Orçamentos',table(['Nº','Cliente','Projeto','Total','Status','Versão','Ações'],C.orcamentos.slice().sort((a,b)=>b.id-a.id).map(o=>{
+      panel('Orçamentos',table(['Nº','Cliente','Projeto','Custo','Lucro','Margem','Total','Status','Versão','Ações'],C.orcamentos.slice().sort((a,b)=>b.id-a.id).map(o=>{
         const approved=String(o.status||'').toLowerCase()==='aprovado';
-        return `<tr><td>#${o.id}</td><td>${esc(o.cliente_nome||'')}<br><small>${esc(C.clientes.find(c=>Number(c.id)===Number(o.cliente_id))?.codigo||'')}</small></td><td>${esc(o.projeto||'')}</td><td><b>${money(o.preco_final)}</b></td><td><span class=badge>${esc(o.status)}</span></td><td>V${o.versao_atual||1}</td><td><div class=toolbar><button class="btn small" onclick="openQuote(null,${o.id})">Editar</button>${approved?'<span class=badge>✓ Aprovado</span>':`<button class="btn small approve-cta" onclick="approveQuote(${o.id})">✓ Aprovar e liberar produção</button>`}<button class="btn small" onclick="quoteVersions(${o.id})">Versões</button><button class="btn small" onclick="printQuote(${o.id})">Imprimir</button><button class="btn small" onclick="toProduction(${o.id})">Produção</button></div></td></tr>`;
+        const margin=Number(o.custo_producao)?Number(o.valor_lucro||0)/(Number(o.custo_producao)+Number(o.valor_lucro||0))*100:0;
+        return `<tr><td>#${o.id}</td><td>${esc(o.cliente_nome||'')}<br><small>${esc(C.clientes.find(c=>Number(c.id)===Number(o.cliente_id))?.codigo||'')}</small></td><td>${esc(o.projeto||'')}</td><td>${money(o.custo_producao)}</td><td>${money(o.valor_lucro)}</td><td>${margin.toFixed(1)}%</td><td><b>${money(o.preco_final)}</b></td><td><span class=badge>${esc(o.status)}</span></td><td>V${o.versao_atual||1}</td><td><div class=toolbar><button class="btn small" onclick="openQuote(null,${o.id})">Editar</button>${approved?'<span class=badge>✓ Aprovado</span>':`<button class="btn small approve-cta" onclick="approveQuote(${o.id})">✓ Aprovar e liberar produção</button>`}<button class="btn small" onclick="quoteVersions(${o.id})">Versões</button><button class="btn small" onclick="quoteOptions(${o.id})">Opções</button><button class="btn small" onclick="printQuote(${o.id})">Imprimir</button><button class="btn small" onclick="publicQuoteLink(${o.id})">Link</button><button class="btn small" onclick="markQuoteSent(${o.id})">Enviado</button><button class="btn small" onclick="toProduction(${o.id})">Produção</button></div></td></tr>`;
       }).join('')),'<button class="btn gold" onclick="openQuote()">+ Novo orçamento</button>');
   };
 
@@ -378,6 +379,23 @@ openQuoteForClient=async function(id){let c=C.clientes.find(x=>x.id===id);await 
     await load();
     alert('Orçamento aprovado! A versão aprovada foi registrada. Vamos programar a produção.');
     toProduction(id);
+  };
+
+  // No editor, a aprovação salva primeiro a versão alterada e só então fecha a venda.
+  const _openQuoteWithApprove=openQuote;
+  openQuote=async function(leadId=null,id=null){
+    await _openQuoteWithApprove(leadId,id);
+    const o=id?C.orcamentos.find(x=>Number(x.id)===Number(id)):null;
+    if(!o||String(o.status||'').toLowerCase()==='aprovado')return;
+    const actions=$('#modalActions');if(!actions||actions.querySelector('.approve-cta'))return;
+    const btn=document.createElement('button');btn.type='button';btn.className='btn approve-cta';btn.textContent='✓ Salvar alterações e aprovar';
+    btn.onclick=async()=>{
+      const save=$('#saveModal');if(!save)return;
+      await save.onclick();
+      if(!$('#modal').classList.contains('hidden'))return;
+      await load();approveQuote(id);
+    };
+    actions.insertBefore(btn,actions.firstChild);
   };
 
   // Se já houver uma ordem de produção para o orçamento, abre para edição em vez de duplicar.
