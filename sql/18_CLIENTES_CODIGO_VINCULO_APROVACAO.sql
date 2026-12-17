@@ -198,6 +198,7 @@ begin
   return new;
 end;
 $fn$;
+revoke execute on function public.atribuir_codigo_cliente_vertice() from public, anon, authenticated;
 drop trigger if exists clientes_codigo_automatico on public.clientes;
 create trigger clientes_codigo_automatico
 before insert on public.clientes
