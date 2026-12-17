@@ -60,10 +60,14 @@ from _vertice_cliente_merge m where i.cliente_id=m.old_id;
 update public.crm_leads l set cliente_id=m.keep_id
 from _vertice_cliente_merge m where l.cliente_id=m.old_id;
 
--- Consolida os campos de forma determinística: preserva o principal e completa os vazios
--- com o primeiro valor não vazio dos cadastros antigos.
-with merged as (
-  select m.keep_id,
+-- Consolida os campos de forma determinística: mantém o principal e completa os vazios.
+-- Considera também o cadastro principal ao registrar valores divergentes.
+with sources as (
+  select distinct keep_id, keep_id source_id from _vertice_cliente_merge
+  union all
+  select keep_id, old_id source_id from _vertice_cliente_merge
+), merged as (
+  select s.keep_id,
     (array_agg(nullif(btrim(d.telefone), '') order by d.criado_em,d.id) filter (where nullif(btrim(d.telefone), '') is not null))[1] telefone,
     (array_agg(nullif(btrim(d.email), '') order by d.criado_em,d.id) filter (where nullif(btrim(d.email), '') is not null))[1] email,
     (array_agg(nullif(btrim(d.cpf), '') order by d.criado_em,d.id) filter (where nullif(btrim(d.cpf), '') is not null))[1] cpf,
@@ -74,13 +78,12 @@ with merged as (
     (array_agg(nullif(btrim(d.cidade), '') order by d.criado_em,d.id) filter (where nullif(btrim(d.cidade), '') is not null))[1] cidade,
     (array_agg(nullif(btrim(d.uf), '') order by d.criado_em,d.id) filter (where nullif(btrim(d.uf), '') is not null))[1] uf,
     (array_agg(nullif(btrim(d.complemento), '') order by d.criado_em,d.id) filter (where nullif(btrim(d.complemento), '') is not null))[1] complemento,
-    string_agg(distinct nullif(btrim(d.observacoes), ''), E'\\n---\\n' order by nullif(btrim(d.observacoes), '')) filter (where nullif(btrim(d.observacoes), '') is not null) observacoes,
+    string_agg(distinct nullif(btrim(d.observacoes), ''), E'\\n---\\n' order by nullif(btrim(d.observacoes), '')) filter (where d.id<>s.keep_id and nullif(btrim(d.observacoes), '') is not null) observacoes,
     array_agg(distinct nullif(btrim(d.telefone), '')) filter (where nullif(btrim(d.telefone), '') is not null) telefones,
     array_agg(distinct nullif(btrim(d.email), '')) filter (where nullif(btrim(d.email), '') is not null) emails,
     array_agg(distinct nullif(btrim(d.cpf), '')) filter (where nullif(btrim(d.cpf), '') is not null) cpfs
-  from _vertice_cliente_merge m
-  join public.clientes d on d.id=m.old_id
-  group by m.keep_id
+  from sources s join public.clientes d on d.id=s.source_id
+  group by s.keep_id
 )
 update public.clientes keep set
   telefone=coalesce(nullif(btrim(keep.telefone),''),merged.telefone),
@@ -182,7 +185,7 @@ from public.crm_leads l where i.lead_id=l.id and i.cliente_id is null and l.clie
 -- Todos os clientes existentes recebem CLI-00100 em diante.
 with numbered as (
   select id, 'CLI-'||lpad(nextval('public.clientes_codigo_seq')::text,5,'0') codigo
-  from public.clientes where codigo is null order by criado_em,id
+  from public.clientes where codigo is null and mesclado_com_id is null order by criado_em,id
 )
 update public.clientes c set codigo=n.codigo from numbered n where c.id=n.id;
 
