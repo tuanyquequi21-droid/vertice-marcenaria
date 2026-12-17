@@ -288,3 +288,72 @@ openQuote=async function(leadId=null,id=null){
  return openCommercialQuoteV81(leadId,id);
 }
 openQuoteForClient=async function(id){let c=C.clientes.find(x=>x.id===id);await openQuote();if(c)useClient(c.id)};
+
+
+// VÉRTICE V8 — cadastro único por cliente, histórico 360º e aprovação operacional.
+(function(){
+  const style=document.createElement('style');
+  style.textContent='.client-code{display:inline-flex;align-items:center;padding:3px 8px;border:1px solid #b99b56;border-radius:20px;color:#d9bd79;font-size:11px;font-weight:700;letter-spacing:.04em}.approve-cta{background:#176b45!important;border:1px solid #279866!important;color:#fff!important;font-weight:800!important;box-shadow:0 2px 8px #176b4533}.approve-cta:hover{background:#218454!important;transform:translateY(-1px)}.merged-note{color:#a98a49;font-size:12px}';
+  document.head.appendChild(style);
+
+  // Não exibe cadastros que foram consolidados; os dados e IDs antigos continuam preservados.
+  clientes=function(){
+    const active=C.clientes.filter(c=>!c.mesclado_com_id);
+    $('#content').innerHTML=`<div class=searchbar><input placeholder="Pesquisar por código, nome, CPF, telefone ou e-mail" oninput="filterRows(this.value)"></div>`+
+      panel('Clientes',table(['Código','Nome','CPF','Telefone','E-mail','Ações'],active.map(c=>`<tr><td><span class=client-code>${esc(c.codigo||'Pendente')}</span></td><td><b>${esc(c.nome)}</b></td><td>${esc(cpf(c.cpf))}</td><td>${esc(phone(c.telefone))}</td><td>${esc(c.email||'')}</td><td><div class=toolbar><button class="btn small gold" onclick="client360(${c.id})">360º</button><button class="btn small" onclick="openClient(${c.id})">Editar</button><button class="btn small" onclick="chooseMessage('cliente',${c.id})">Mensagem</button><button class="btn small" onclick="openDocument(${c.id})">Documento</button></div></td></tr>`).join('')),'<button class="btn gold" onclick="openClient()">+ Cliente</button>');
+  };
+
+  // O cliente_id é a única referência principal. Não agrupa pessoas apenas por texto parecido.
+  client360=async function(id){
+    let c=C.clientes.find(x=>Number(x.id)===Number(id));if(!c)return;
+    if(c.mesclado_com_id){alert('Este cadastro foi consolidado. Abrindo o cadastro principal.');return client360(c.mesclado_com_id)}
+    const qs=C.orcamentos.filter(o=>Number(o.cliente_id)===Number(id));
+    const docs=V7.docs.filter(d=>Number(d.cliente_id)===Number(id));
+    const pv=V7.posvenda.filter(x=>Number(x.cliente_id)===Number(id));
+    const timeline=[...C.interacoes.filter(i=>Number(i.cliente_id)===Number(id)),...docs.map(d=>({criado_em:d.criado_em,titulo:'Documento: '+d.nome,descricao:d.tipo}))].sort((a,b)=>new Date(b.criado_em)-new Date(a.criado_em));
+    $('#pageTitle').textContent='Cliente 360º';
+    $('#content').innerHTML=`<div class=client-head><div><span class=client-code>${esc(c.codigo||'Código pendente')}</span><h2>${esc(c.nome)}</h2><span>${esc(phone(c.telefone))} • ${esc(c.email||'sem e-mail')} • ${esc(cpf(c.cpf)||'CPF não informado')}</span></div><div class=toolbar><button class="btn gold" onclick="openQuoteForClient(${id})">+ Novo orçamento</button><button class=btn onclick="chooseMessage('cliente',${id})">Mensagem</button><button class=btn onclick="openDocument(${id})">+ Documento</button><button class=btn onclick="openClient(${id})">Editar cadastro</button></div></div><div class=cards><div class="card metric"><span>Orçamentos deste cliente</span><b>${qs.length}</b></div><div class="card metric"><span>Total dos orçamentos</span><b>${money(qs.reduce((s,x)=>s+Number(x.preco_final||0),0))}</b></div><div class="card metric"><span>Documentos</span><b>${docs.length}</b></div><div class="card metric"><span>Pós-venda</span><b>${pv.length}</b></div></div>${panel('Todos os orçamentos deste cliente',quoteTable(qs.slice().sort((a,b)=>b.id-a.id)))}${panel('Documentos',docs.length?table(['Tipo','Arquivo','Data','Ações'],docs.map(d=>`<tr><td>${esc(d.tipo)}</td><td>${esc(d.nome)}</td><td>${dt(d.criado_em)}</td><td><button class="btn small" onclick="downloadDocument(${d.id})">Abrir</button></td></tr>`).join('')):'<p class=muted>Nenhum documento anexado.</p>','<button class="btn gold" onclick="openDocument('+id+')">+ Anexar</button>')}${panel('Linha do tempo',timeline.length?timeline.slice(0,30).map(x=>`<div class=timeline-item><b>${esc(x.titulo||x.tipo||'Interação')}</b><small>${dt(x.criado_em)}</small><p>${esc(x.descricao||'')}</p></div>`).join(''):'<p class=muted>Sem interações registradas.</p>')}`;
+  };
+
+  // A ação principal fica visível tanto na listagem quanto dentro do 360º.
+  quoteTable=function(arr){
+    return table(['Nº','Cliente','Projeto','Custo interno','Lucro','Total cliente','Status','Ações'],(arr||[]).map(o=>{
+      const approved=String(o.status||'').toLowerCase()==='aprovado';
+      return `<tr><td>#${o.id}</td><td>${esc(o.cliente_nome||'')}</td><td>${esc(o.projeto)}</td><td>${money(o.custo_producao)}</td><td>${money(o.valor_lucro)}</td><td><b>${money(o.preco_final)}</b></td><td><span class=badge>${esc(o.status)}</span></td><td><div class=toolbar><button class="btn small" onclick="openQuote(null,${o.id})">Editar</button>${approved?'<span class=badge>✓ Aprovado</span>':`<button class="btn small approve-cta" onclick="approveQuote(${o.id})">✓ Aprovar e liberar produção</button>`}<button class="btn small" onclick="quoteVersions(${o.id})">Versões</button><button class="btn small" onclick="printQuote(${o.id})">Imprimir</button><button class="btn small" onclick="toProduction(${o.id})">Produção</button></div></td></tr>`;
+    }).join(''));
+  };
+
+  orcamentos=function(){
+    $('#content').innerHTML=`<div class=searchbar><input placeholder="Pesquisar orçamento por nº, cliente, projeto ou status" oninput="filterRows(this.value)"></div>`+
+      panel('Orçamentos',table(['Nº','Cliente','Projeto','Total','Status','Versão','Ações'],C.orcamentos.slice().sort((a,b)=>b.id-a.id).map(o=>{
+        const approved=String(o.status||'').toLowerCase()==='aprovado';
+        return `<tr><td>#${o.id}</td><td>${esc(o.cliente_nome||'')}<br><small>${esc(C.clientes.find(c=>Number(c.id)===Number(o.cliente_id))?.codigo||'')}</small></td><td>${esc(o.projeto||'')}</td><td><b>${money(o.preco_final)}</b></td><td><span class=badge>${esc(o.status)}</span></td><td>V${o.versao_atual||1}</td><td><div class=toolbar><button class="btn small" onclick="openQuote(null,${o.id})">Editar</button>${approved?'<span class=badge>✓ Aprovado</span>':`<button class="btn small approve-cta" onclick="approveQuote(${o.id})">✓ Aprovar e liberar produção</button>`}<button class="btn small" onclick="quoteVersions(${o.id})">Versões</button><button class="btn small" onclick="printQuote(${o.id})">Imprimir</button><button class="btn small" onclick="toProduction(${o.id})">Produção</button></div></td></tr>`;
+      }).join('')),'<button class="btn gold" onclick="openQuote()">+ Novo orçamento</button>');
+  };
+
+  // Aprovação é o fechamento da venda: grava responsável, horário e versão, e abre a programação da produção.
+  approveQuote=async function(id){
+    const o=C.orcamentos.find(x=>Number(x.id)===Number(id));if(!o)return;
+    if(String(o.status||'').toLowerCase()==='aprovado')return toProduction(id);
+    if(!confirm('Confirmar que o cliente aprovou esta versão do orçamento? A venda será considerada fechada e o projeto seguirá para programação da produção.'))return;
+    await snapshotQuote(o);
+    const {data:{user}}=await sb.auth.getUser();
+    const now=new Date().toISOString();
+    const result=await sb.from('orcamentos').update({status:'Aprovado',aprovado_em:now,aprovado_por:user?.id||null,aprovado_versao:o.versao_atual||1}).eq('id',id).select('id').single();
+    if(result.error)return alert('Não foi possível registrar a aprovação: '+result.error.message);
+    if(o.lead_id){
+      const leadUpdate=await sb.from('crm_leads').update({cliente_id:o.cliente_id||null,etapa:'Fechado',status:'Convertido',data_fechamento:now.slice(0,10),proxima_acao:'Programar produção'}).eq('id',o.lead_id);
+      if(leadUpdate.error)console.warn('Orçamento aprovado, mas não foi possível atualizar a etapa do lead:',leadUpdate.error.message);
+    }
+    await load();
+    alert('Orçamento aprovado! A versão aprovada foi registrada. Vamos programar a produção.');
+    toProduction(id);
+  };
+
+  // Se já houver uma ordem de produção para o orçamento, abre para edição em vez de duplicar.
+  toProduction=function(oid){
+    const o=C.orcamentos.find(x=>Number(x.id)===Number(oid));if(!o)return;
+    const existing=C.producao.find(x=>Number(x.orcamento_id)===Number(oid));
+    openProduction(existing?.id||null,o);
+  };
+})();
