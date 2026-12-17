@@ -22,6 +22,11 @@ alter table public.orcamentos
 create unique index if not exists clientes_empresa_codigo_uidx
   on public.clientes(empresa_id,codigo) where codigo is not null;
 
+-- A aplicação pode ler o código e o redirecionamento; o RLS continua isolando a empresa.
+grant select (codigo,mesclado_com_id) on public.clientes to authenticated;
+-- Permite registrar os metadados da aprovação sem ampliar as permissões sobre custos.
+grant update (aprovado_por,aprovado_versao) on public.orcamentos to authenticated;
+
 -- Identifica duplicidades inequívocas: mesmo CPF; ou mesmo telefone E mesmo nome.
 -- Mantém o cadastro mais antigo como principal e redireciona os demais sem apagar dados.
 create temporary table _vertice_cliente_merge(old_id bigint primary key, keep_id bigint not null) on commit drop;
