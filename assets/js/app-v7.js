@@ -362,10 +362,14 @@ openQuoteForClient=async function(id){let c=C.clientes.find(x=>x.id===id);await 
     const o=C.orcamentos.find(x=>Number(x.id)===Number(id));if(!o)return;
     if(String(o.status||'').toLowerCase()==='aprovado')return toProduction(id);
     if(!confirm('Confirmar que o cliente aprovou esta versão do orçamento? A venda será considerada fechada e o projeto seguirá para programação da produção.'))return;
+    const priorVersions=V7.versoes.filter(v=>Number(v.orcamento_id)===Number(id));
+    const priorMax=Math.max(o.versao_atual||1,...priorVersions.map(v=>Number(v.versao)||0));
+    const sameSnapshot=priorVersions.some(v=>Number(v.preco_final)===Number(o.preco_final)&&String(v.status||'')===String(o.status||''));
+    const approvedVersion=sameSnapshot?priorMax:priorMax+1;
     await snapshotQuote(o);
     const {data:{user}}=await sb.auth.getUser();
     const now=new Date().toISOString();
-    const result=await sb.from('orcamentos').update({status:'Aprovado',aprovado_em:now,aprovado_por:user?.id||null,aprovado_versao:o.versao_atual||1}).eq('id',id).select('id').single();
+    const result=await sb.from('orcamentos').update({status:'Aprovado',aprovado_em:now,aprovado_por:user?.id||null,aprovado_versao:approvedVersion}).eq('id',id).select('id').single();
     if(result.error)return alert('Não foi possível registrar a aprovação: '+result.error.message);
     if(o.lead_id){
       const leadUpdate=await sb.from('crm_leads').update({cliente_id:o.cliente_id||null,etapa:'Fechado',status:'Convertido',data_fechamento:now.slice(0,10),proxima_acao:'Programar produção'}).eq('id',o.lead_id);
