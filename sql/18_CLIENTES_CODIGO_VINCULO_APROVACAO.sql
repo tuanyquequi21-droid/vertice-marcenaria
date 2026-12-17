@@ -204,4 +204,6 @@ create trigger clientes_codigo_automatico
 before insert on public.clientes
 for each row execute function public.atribuir_codigo_cliente_vertice();
 
--- O histórico de aplicação é registrado pelo próprio Supabase CLI.\n\ncommit;
+-- O histórico de aplicação é registrado pelo próprio Supabase CLI.
+
+commit;
