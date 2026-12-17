@@ -172,14 +172,14 @@ with numbered as (
 update public.clientes c set codigo=n.codigo from numbered n where c.id=n.id;
 
 create or replace function public.atribuir_codigo_cliente_vertice()
-returns trigger language plpgsql security definer set search_path=public as $
+returns trigger language plpgsql security definer set search_path=public as $fn$
 begin
   if new.codigo is null or btrim(new.codigo)='' then
     new.codigo := 'CLI-'||lpad(nextval('public.clientes_codigo_seq')::text,5,'0');
   end if;
   return new;
 end;
-$$;
+$fn$;
 drop trigger if exists clientes_codigo_automatico on public.clientes;
 create trigger clientes_codigo_automatico
 before insert on public.clientes
