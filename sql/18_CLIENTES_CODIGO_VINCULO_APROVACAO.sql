@@ -35,6 +35,7 @@ with base as (
   select id,empresa_id,criado_em,
     nullif(regexp_replace(coalesce(cpf,''),'[^0-9]','','g'),'') cpf_digits,
     nullif(regexp_replace(coalesce(telefone,''),'[^0-9]','','g'),'') tel_digits,
+    lower(trim(coalesce(email,''))) email_norm,
     lower(regexp_replace(trim(coalesce(nome,'')),'[[:space:]]+',' ','g')) nome_norm
   from public.clientes
   where mesclado_com_id is null
@@ -42,6 +43,7 @@ with base as (
   select id, first_value(id) over (
     partition by empresa_id,
       case when length(cpf_digits)=11 then 'cpf:'||cpf_digits
+           when email_norm<>'' then 'email:'||email_norm
            when length(tel_digits)>=10 then 'tel:'||tel_digits||'|nome:'||nome_norm end
     order by criado_em,id
   ) keep_id,
@@ -51,7 +53,7 @@ with base as (
            when length(tel_digits)>=10 then 'tel:'||tel_digits||'|nome:'||nome_norm end
   ) qtd
   from base
-  where length(cpf_digits)=11 or (length(tel_digits)>=10 and nome_norm<>'')
+  where length(cpf_digits)=11 or email_norm<>'' or (length(tel_digits)>=10 and nome_norm<>'')
 )
 select id,keep_id from ranked where qtd>1 and id<>keep_id
 on conflict(old_id) do nothing;
