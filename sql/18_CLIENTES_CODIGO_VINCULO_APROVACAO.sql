@@ -27,7 +27,7 @@ grant select (codigo,mesclado_com_id) on public.clientes to authenticated;
 -- Permite registrar os metadados da aprovação sem ampliar as permissões sobre custos.
 grant update (aprovado_por,aprovado_versao) on public.orcamentos to authenticated;
 
--- Identifica duplicidades inequívocas: mesmo CPF; ou mesmo telefone E mesmo nome.
+-- Consolida cadastros com o mesmo nome normalizado dentro da mesma empresa, conforme regra definida.
 -- Mantém o cadastro mais antigo como principal e redireciona os demais sem apagar dados.
 create temporary table _vertice_cliente_merge(old_id bigint primary key, keep_id bigint not null) on commit drop;
 insert into _vertice_cliente_merge(old_id,keep_id)
@@ -60,21 +60,48 @@ from _vertice_cliente_merge m where i.cliente_id=m.old_id;
 update public.crm_leads l set cliente_id=m.keep_id
 from _vertice_cliente_merge m where l.cliente_id=m.old_id;
 
+-- Consolida os campos de forma determinística: preserva o principal e completa os vazios
+-- com o primeiro valor não vazio dos cadastros antigos.
+with merged as (
+  select m.keep_id,
+    (array_agg(nullif(btrim(d.telefone), '') order by d.criado_em,d.id) filter (where nullif(btrim(d.telefone), '') is not null))[1] telefone,
+    (array_agg(nullif(btrim(d.email), '') order by d.criado_em,d.id) filter (where nullif(btrim(d.email), '') is not null))[1] email,
+    (array_agg(nullif(btrim(d.cpf), '') order by d.criado_em,d.id) filter (where nullif(btrim(d.cpf), '') is not null))[1] cpf,
+    (array_agg(nullif(btrim(d.cpf_normalizado), '') order by d.criado_em,d.id) filter (where nullif(btrim(d.cpf_normalizado), '') is not null))[1] cpf_normalizado,
+    (array_agg(nullif(btrim(d.cep), '') order by d.criado_em,d.id) filter (where nullif(btrim(d.cep), '') is not null))[1] cep,
+    (array_agg(nullif(btrim(d.endereco), '') order by d.criado_em,d.id) filter (where nullif(btrim(d.endereco), '') is not null))[1] endereco,
+    (array_agg(nullif(btrim(d.numero), '') order by d.criado_em,d.id) filter (where nullif(btrim(d.numero), '') is not null))[1] numero,
+    (array_agg(nullif(btrim(d.cidade), '') order by d.criado_em,d.id) filter (where nullif(btrim(d.cidade), '') is not null))[1] cidade,
+    (array_agg(nullif(btrim(d.uf), '') order by d.criado_em,d.id) filter (where nullif(btrim(d.uf), '') is not null))[1] uf,
+    (array_agg(nullif(btrim(d.complemento), '') order by d.criado_em,d.id) filter (where nullif(btrim(d.complemento), '') is not null))[1] complemento,
+    string_agg(distinct nullif(btrim(d.observacoes), ''), E'\\n---\\n' order by nullif(btrim(d.observacoes), '')) filter (where nullif(btrim(d.observacoes), '') is not null) observacoes,
+    array_agg(distinct nullif(btrim(d.telefone), '')) filter (where nullif(btrim(d.telefone), '') is not null) telefones,
+    array_agg(distinct nullif(btrim(d.email), '')) filter (where nullif(btrim(d.email), '') is not null) emails,
+    array_agg(distinct nullif(btrim(d.cpf), '')) filter (where nullif(btrim(d.cpf), '') is not null) cpfs
+  from _vertice_cliente_merge m
+  join public.clientes d on d.id=m.old_id
+  group by m.keep_id
+)
 update public.clientes keep set
-  telefone=coalesce(nullif(keep.telefone,''),dup.telefone),
-  email=coalesce(nullif(keep.email,''),dup.email),
-  cpf=coalesce(nullif(keep.cpf,''),dup.cpf),
-  cpf_normalizado=coalesce(nullif(keep.cpf_normalizado,''),dup.cpf_normalizado),
-  cep=coalesce(nullif(keep.cep,''),dup.cep),
-  endereco=coalesce(nullif(keep.endereco,''),dup.endereco),
-  numero=coalesce(nullif(keep.numero,''),dup.numero),
-  cidade=coalesce(nullif(keep.cidade,''),dup.cidade),
-  uf=coalesce(nullif(keep.uf,''),dup.uf),
-  complemento=coalesce(nullif(keep.complemento,''),dup.complemento),
-  observacoes=coalesce(nullif(keep.observacoes,''),dup.observacoes)
-from public.clientes dup
-join _vertice_cliente_merge m on m.old_id=dup.id
-where keep.id=m.keep_id;
+  telefone=coalesce(nullif(btrim(keep.telefone),''),merged.telefone),
+  email=coalesce(nullif(btrim(keep.email),''),merged.email),
+  cpf=coalesce(nullif(btrim(keep.cpf),''),merged.cpf),
+  cpf_normalizado=coalesce(nullif(btrim(keep.cpf_normalizado),''),merged.cpf_normalizado),
+  cep=coalesce(nullif(btrim(keep.cep),''),merged.cep),
+  endereco=coalesce(nullif(btrim(keep.endereco),''),merged.endereco),
+  numero=coalesce(nullif(btrim(keep.numero),''),merged.numero),
+  cidade=coalesce(nullif(btrim(keep.cidade),''),merged.cidade),
+  uf=coalesce(nullif(btrim(keep.uf),''),merged.uf),
+  complemento=coalesce(nullif(btrim(keep.complemento),''),merged.complemento),
+  observacoes=concat_ws(E'\\n',
+    nullif(btrim(keep.observacoes),''),
+    nullif(merged.observacoes,''),
+    case when cardinality(merged.telefones)>1 then 'Telefones encontrados nos cadastros consolidados: '||array_to_string(merged.telefones,' / ') end,
+    case when cardinality(merged.emails)>1 then 'E-mails encontrados nos cadastros consolidados: '||array_to_string(merged.emails,' / ') end,
+    case when cardinality(merged.cpfs)>1 then 'CPFs encontrados nos cadastros consolidados: '||array_to_string(merged.cpfs,' / ') end
+  )
+from merged
+where keep.id=merged.keep_id;
 
 update public.clientes c set mesclado_com_id=m.keep_id,mesclado_em=now()
 from _vertice_cliente_merge m where c.id=m.old_id;
