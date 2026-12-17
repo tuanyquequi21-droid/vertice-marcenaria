@@ -120,6 +120,18 @@ where o.cliente_id is null
     group by c.empresa_id having count(*)=1
   );
 
+-- E-mail também é uma identidade forte quando corresponde a um único cadastro.
+update public.orcamentos o set cliente_id=(
+  select min(c.id) from public.clientes c
+  where c.empresa_id=o.empresa_id and c.mesclado_com_id is null
+    and lower(trim(coalesce(c.email,'')))=lower(trim(coalesce(o.cliente_email,'')))
+  having count(*)=1
+)
+where o.cliente_id is null and nullif(trim(coalesce(o.cliente_email,'')),'') is not null
+  and (select count(*) from public.clientes c
+       where c.empresa_id=o.empresa_id and c.mesclado_com_id is null
+         and lower(trim(coalesce(c.email,'')))=lower(trim(coalesce(o.cliente_email,''))))=1;
+
 -- Sem CPF/telefone correspondente: vincula pelo nome somente quando houver um único resultado na empresa.
 update public.orcamentos o set cliente_id=(
   select min(c.id) from public.clientes c
