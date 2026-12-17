@@ -185,8 +185,4 @@ create trigger clientes_codigo_automatico
 before insert on public.clientes
 for each row execute function public.atribuir_codigo_cliente_vertice();
 
-insert into public.sistema_migrations(versao,descricao)
-values ('18-clientes-codigo-vinculo-aprovacao','Códigos sequenciais, consolidação não destrutiva, vínculo de orçamentos e rastreio de aprovação')
-on conflict(versao) do nothing;
-
-commit;
+-- O histórico de aplicação é registrado pelo próprio Supabase CLI.\n\ncommit;
